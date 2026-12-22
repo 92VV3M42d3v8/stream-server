@@ -2055,6 +2055,33 @@ mod tests {
 }
 #[cfg(feature = "librqbit")]
 impl BackendEngineFS<crate::backend::librqbit::LibrqbitBackend> {
+    pub async fn new_with_storage(
+        cache_dir: std::path::PathBuf,
+        _config: crate::backend::BackendConfig,
+        tracker_storage: Option<Arc<dyn crate::trackers::TrackerStorage>>,
+    ) -> Result<Self> {
+        let download_dir = cache_dir.join("downloads");
+        let (backend, restored_handles) =
+            crate::backend::librqbit::LibrqbitBackend::new(download_dir.clone()).await?;
+        Ok(Self::new_with_backend_and_storage(
+            backend,
+            restored_handles,
+            cache_dir,
+            download_dir,
+            tracker_storage,
+        ))
+    }
+
+    pub async fn new_disk_backed(
+        cache_dir: std::path::PathBuf,
+        config: crate::backend::BackendConfig,
+        tracker_storage: Option<Arc<dyn crate::trackers::TrackerStorage>>,
+    ) -> Result<Self> {
+        Self::new_with_storage(cache_dir, config, tracker_storage).await
+    }
+
+    pub fn set_seeding_enabled(&self, _enabled: bool) {}
+
     pub async fn focus_torrent(&self, _info_hash: &str) {}
 
     pub async fn update_torrent_settings(
