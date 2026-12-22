@@ -22,7 +22,6 @@ impl LibrqbitBackend {
 
         let session_opts = librqbit::SessionOptions {
             listen_port_range: Some(42000..42010),
-            enable_upnp_port_forwarding: true,
             persistence: Some(librqbit::SessionPersistenceConfig::Json {
                 folder: Some(download_dir.clone()),
             }),
@@ -102,8 +101,20 @@ impl TorrentBackend for LibrqbitBackend {
     async fn add_torrent(
         &self,
         source: TorrentSource,
-        trackers: Vec<String>,
+        mut trackers: Vec<String>,
     ) -> Result<Self::Handle> {
+        if trackers.is_empty() {
+            trackers = vec![
+                "udp://tracker.opentrackr.org:1337/announce".to_string(),
+                "udp://open.stealth.si:80/announce".to_string(),
+                "udp://tracker.torrent.eu.org:451/announce".to_string(),
+                "udp://tracker.bittor.pw:1337/announce".to_string(),
+                "udp://public.popcorn-tracker.org:6969/announce".to_string(),
+                "udp://tracker.dler.org:6969/announce".to_string(),
+                "http://opentrackr.org".to_string(),
+            ];
+        }
+
         let add_torrent = match source {
             TorrentSource::Url(url) => librqbit::AddTorrent::Url(url.into()),
             TorrentSource::Bytes(bytes) => {
@@ -129,14 +140,24 @@ impl TorrentBackend for LibrqbitBackend {
             _ => return Err(anyhow::anyhow!("Unexpected response from librqbit")),
         };
 
-        Ok(LibrqbitHandle {
-            handle,
-            info_hash: "".to_string(), // Will be updated by Engine
-        })
+        let info_hash = handle.info_hash().as_string();
+        Ok(LibrqbitHandle { handle, info_hash })
     }
 
-    async fn get_torrent(&self, _info_hash: &str) -> Option<Self::Handle> {
-        None
+    async fn get_torrent(&self, info_hash: &str) -> Option<Self::Handle> {
+        let target = info_hash.to_lowercase();
+        self.session.with_torrents(|iter| {
+            for (_id, handle) in iter {
+                let h = handle.info_hash().as_string();
+                if h.to_lowercase() == target {
+                    return Some(LibrqbitHandle {
+                        handle: handle.clone(),
+                        info_hash: h,
+                    });
+                }
+            }
+            None
+        })
     }
 
     async fn remove_torrent(&self, _info_hash: &str) -> Result<()> {
@@ -144,7 +165,9 @@ impl TorrentBackend for LibrqbitBackend {
     }
 
     async fn list_torrents(&self) -> Vec<String> {
-        Vec::new()
+        self.session.with_torrents(|iter| {
+            iter.map(|(_id, h)| h.info_hash().as_string()).collect()
+        })
     }
 
     async fn memory_diagnostics(&self) -> BackendMemoryDiagnostics {
