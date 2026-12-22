@@ -2053,3 +2053,14 @@ mod tests {
         assert_eq!(counters.clear_file_streaming.load(Ordering::SeqCst), 1);
     }
 }
+#[cfg(feature = "librqbit")]
+impl BackendEngineFS<crate::backend::librqbit::LibrqbitBackend> {
+    pub async fn focus_torrent(&self, _info_hash: &str) {}
+
+    pub async fn update_torrent_settings(
+        &self,
+        _profile: &crate::backend::TorrentSpeedProfile,
+        _privacy: &crate::backend::TorrentPrivacyConfig,
+    ) {
+    }
+}
