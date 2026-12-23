@@ -354,20 +354,39 @@ impl TorrentHandle for LibrqbitHandle {
         &self,
         _file_idx: usize,
         _offset: u64,
-        _timeout: Duration,
+        timeout: Duration,
         _intent: crate::backend::priorities::PlaybackIntent,
     ) -> Result<PieceReadiness> {
-        Ok(PieceReadiness {
-            ready: true,
-            piece: -1,
-            ready_pieces: 1,
-            target_pieces: 1,
-            elapsed_ms: 0,
-            peers: 0,
-            download_rate: 0,
-            reason: "librqbit-reader".to_string(),
-        })
-    }
+        let start = std::time::Instant::now();
+        let max_wait = timeout.min(Duration::from_secs(15));
+        loop {
+            let stats = self.handle.stats();
+            let fetched = stats
+                .live
+                .as_ref()
+                .map(|l| l.snapshot.fetched_bytes)
+                .unwrap_or(0);
+            let peers = stats
+                .live
+                .as_ref()
+                .map(|l| l.snapshot.peer_stats.live as u64)
+                .unwrap_or(0);
+
+            if fetched > 262_144 || start.elapsed() >= max_wait {
+               return Ok(PieceReadiness {
+                ready: fetched > 0,
+                piece: 0,
+                ready_pieces: if fetched > 0 { 1 } else { 0 },
+                target_pieces: 1,
+                elapsed_ms: start.elapsed().as_millis() as u64,
+                peers,
+                download_rate: 0,
+                reason: "librqbit-piece0-wait".to_string(),
+            });
+        }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+     }
+  }
 }
 
 impl Clone for LibrqbitHandle {
