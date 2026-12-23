@@ -165,7 +165,7 @@ impl<H: TorrentHandle> Engine<H> {
         let mut res = match crate::hls::HlsEngine::probe_video(&probe_path).await {
             Ok(r) if r.is_hls_ready() => r,
             _ => {
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 match crate::hls::HlsEngine::probe_video(&probe_path).await {
                     Ok(r) if r.is_hls_ready() => r,
                     Err(err) => {
