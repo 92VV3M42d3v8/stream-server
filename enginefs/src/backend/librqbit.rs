@@ -103,8 +103,7 @@ impl TorrentBackend for LibrqbitBackend {
         source: TorrentSource,
         mut trackers: Vec<String>,
     ) -> Result<Self::Handle> {
-        if trackers.is_empty() {
-            trackers = vec![
+        let fallback_trackers = vec![
                 "udp://tracker.opentrackr.org:1337/announce".to_string(),
                 "udp://open.stealth.si:80/announce".to_string(),
                 "udp://tracker.torrent.eu.org:451/announce".to_string(),
@@ -113,10 +112,24 @@ impl TorrentBackend for LibrqbitBackend {
                 "udp://tracker.dler.org:6969/announce".to_string(),
                 "http://opentrackr.org".to_string(),
             ];
+        for tr in &fallback_trackers {
+            if !trackers.contains(tr) {
+                trackers.push(tr.clone());
+            }
         }
 
-        let add_torrent = match source {
-            TorrentSource::Url(url) => librqbit::AddTorrent::Url(url.into()),
+         let add_torrent = match source {
+            TorrentSource::Url(mut url) => {
+                if url.starts_with("magnet:") {
+                    for tr in &trackers {
+                        let encoded = tr.replace(':', "%3A").replace('/', "%2F");
+                        if !url.contains(&encoded) && !url.contains(tr) {
+                            url.push_str(&format!("&tr={}", encoded));
+                        }
+                    }
+                }
+                librqbit::AddTorrent::Url(url.into())
+            }
             TorrentSource::Bytes(bytes) => {
                 librqbit::AddTorrent::from_bytes(bytes::Bytes::from(bytes))
             }
