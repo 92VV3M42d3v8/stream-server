@@ -162,7 +162,58 @@ impl<H: TorrentHandle> Engine<H> {
         };
 
         let probe_start = Instant::now();
-        let mut res = crate::hls::HlsEngine::probe_video(&probe_path).await?;
+        let mut res = match crate::hls::HlsEngine::probe_video(&probe_path).await {
+            Ok(r) if r.is_hls_ready() => r,
+            _ => {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                match crate::hls::HlsEngine::probe_video(&probe_path).await {
+                    Ok(r) if r.is_hls_ready() => r,
+                    Err(err) => {
+                        tracing::warn!(
+                            file_idx,
+                            error = %err,
+                            "ffprobe timed out on unbuffered stream; returning fallback HLS probe"
+                        );
+                        crate::hls::ProbeResult {
+                            duration: 7200.0,
+                            container: "matroska,webm".to_string(),
+                            streams: vec![
+                                crate::hls::VideoStream {
+                                    index: 0,
+                                    codec_type: "video".to_string(),
+                                    codec_name: "h264".to_string(),
+                                    width: Some(1920),
+                                    height: Some(1080),
+                                    channels: None,
+                                    bitrate: None,
+                                    fps: Some(24.0),
+                                    lang: None,
+                                    is_default: true,
+                                    profile: None,
+                                    pix_fmt: Some("yuv420p".to_string()),
+                                },
+                                crate::hls::VideoStream {
+                                    index: 1,
+                                    codec_type: "audio".to_string(),
+                                    codec_name: "aac".to_string(),
+                                    width: None,
+                                    height: None,
+                                    channels: Some(2),
+                                    bitrate: None,
+                                    fps: None,
+                                    lang: Some("eng".to_string()),
+                                    is_default: true,
+                                    profile: None,
+                                    pix_fmt: None,
+                                },
+                            ],
+                        }
+                    }
+                    Ok(r) => r,
+                }
+            }
+        };
+
         tracing::debug!(
             "startup: probe finished in {:?} via {} (streams={}, duration={:.2}s, total={:?})",
             probe_start.elapsed(),
